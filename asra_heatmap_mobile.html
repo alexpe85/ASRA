@@ -1,0 +1,558 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="ASRA Heatmap">
+<meta name="theme-color" content="#f8f7f4">
+<title>ASRA Protocol Alignment</title>
+<link rel="manifest" href="#" />
+<link href="https://fonts.googleapis.com/css2?family=DM+Mono:wght@400;500&family=Instrument+Serif:ital@0;1&family=DM+Sans:wght@300;400;500;600&display=swap" rel="stylesheet">
+<style>
+  *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; -webkit-tap-highlight-color: transparent; }
+
+  :root {
+    --green: #C8E6C4;
+    --green-dark: #3d8637;
+    --yellow: #FDF0A0;
+    --yellow-dark: #a08c00;
+    --pink: #F4A7B9;
+    --pink-dark: #b02050;
+    --bg: #f8f7f4;
+    --surface: #ffffff;
+    --border: #e8e4df;
+    --text: #1a1a1a;
+    --text-muted: #6b6560;
+    --safe-top: env(safe-area-inset-top, 0px);
+    --safe-bottom: env(safe-area-inset-bottom, 0px);
+  }
+
+  html, body {
+    height: 100%;
+    overflow: hidden;
+    background: var(--bg);
+    font-family: 'DM Sans', sans-serif;
+    color: var(--text);
+    -webkit-font-smoothing: antialiased;
+  }
+
+  /* ── APP SHELL ── */
+  .app {
+    display: flex;
+    flex-direction: column;
+    height: 100%;
+    height: 100dvh;
+    padding-top: var(--safe-top);
+  }
+
+  /* ── HEADER ── */
+  .header {
+    padding: 14px 18px 10px;
+    background: var(--bg);
+    border-bottom: 1px solid var(--border);
+    flex-shrink: 0;
+  }
+
+  .header h1 {
+    font-family: 'Instrument Serif', serif;
+    font-size: 1.05rem;
+    font-weight: 400;
+    line-height: 1.25;
+    margin-bottom: 2px;
+  }
+
+  .header .sub {
+    font-family: 'DM Mono', monospace;
+    font-size: 0.65rem;
+    color: var(--text-muted);
+    letter-spacing: 0.03em;
+  }
+
+  /* ── LEGEND BAR ── */
+  .legend-bar {
+    display: flex;
+    gap: 12px;
+    padding: 8px 18px;
+    background: var(--surface);
+    border-bottom: 1px solid var(--border);
+    flex-shrink: 0;
+    flex-wrap: wrap;
+  }
+
+  .legend-item {
+    display: flex;
+    align-items: center;
+    gap: 5px;
+    font-size: 0.7rem;
+    color: var(--text-muted);
+  }
+
+  .legend-swatch {
+    width: 12px; height: 12px;
+    border-radius: 3px;
+    flex-shrink: 0;
+  }
+
+  .legend-item strong { color: var(--text); font-weight: 600; }
+
+  /* ── MAIN SCROLL AREA ── */
+  .main {
+    flex: 1;
+    overflow-y: auto;
+    overflow-x: hidden;
+    -webkit-overflow-scrolling: touch;
+    padding: 10px 0 16px;
+  }
+
+  /* ── HOSPITAL CARD ── */
+  .hospital-card {
+    margin: 0 12px 14px;
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 14px;
+    overflow: hidden;
+    box-shadow: 0 2px 10px rgba(0,0,0,0.06);
+  }
+
+  .hospital-header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 10px 14px 8px;
+    border-bottom: 1px solid var(--border);
+  }
+
+  .hospital-name {
+    font-size: 0.85rem;
+    font-weight: 600;
+  }
+
+  .hospital-stats {
+    display: flex;
+    gap: 10px;
+    align-items: center;
+  }
+
+  .hstat {
+    font-family: 'DM Mono', monospace;
+    font-size: 0.68rem;
+    font-weight: 500;
+  }
+  .hstat.a { color: var(--green-dark); }
+  .hstat.i { color: var(--yellow-dark); }
+  .hstat.m { color: var(--pink-dark); }
+  .hstat.p { color: var(--text-muted); font-size: 0.72rem; font-weight: 600; }
+
+  /* ── CELL GRID ── */
+  .cell-grid {
+    display: grid;
+    grid-template-columns: repeat(96, 1fr);
+    gap: 1.5px;
+    padding: 10px 10px 10px;
+    touch-action: pan-y;
+  }
+
+  .cell {
+    height: 32px;
+    border-radius: 2.5px;
+    cursor: pointer;
+    transition: filter 0.12s, transform 0.1s;
+    -webkit-tap-highlight-color: transparent;
+    position: relative;
+  }
+
+  .cell:active {
+    filter: brightness(0.75) saturate(1.5);
+    transform: scaleY(0.92);
+  }
+
+  .cell.aligned       { background: var(--green); }
+  .cell.inconsistent  { background: var(--yellow); }
+  .cell.missing       { background: var(--pink); }
+
+  /* ── BOTTOM SHEET ── */
+  .sheet-overlay {
+    position: fixed;
+    inset: 0;
+    background: rgba(0,0,0,0);
+    z-index: 100;
+    pointer-events: none;
+    transition: background 0.28s;
+  }
+  .sheet-overlay.open {
+    background: rgba(0,0,0,0.38);
+    pointer-events: all;
+  }
+
+  .bottom-sheet {
+    position: fixed;
+    left: 0; right: 0;
+    bottom: 0;
+    z-index: 101;
+    background: var(--surface);
+    border-radius: 20px 20px 0 0;
+    padding: 0 0 calc(var(--safe-bottom) + 16px);
+    box-shadow: 0 -8px 40px rgba(0,0,0,0.18);
+    transform: translateY(100%);
+    transition: transform 0.32s cubic-bezier(0.32, 0.72, 0, 1);
+    max-height: 78dvh;
+    display: flex;
+    flex-direction: column;
+  }
+
+  .bottom-sheet.open {
+    transform: translateY(0);
+  }
+
+  .sheet-handle {
+    width: 36px; height: 4px;
+    background: #d0ccc8;
+    border-radius: 2px;
+    margin: 12px auto 0;
+    flex-shrink: 0;
+  }
+
+  .sheet-inner {
+    overflow-y: auto;
+    -webkit-overflow-scrolling: touch;
+    flex: 1;
+    padding: 16px 20px 8px;
+  }
+
+  .sheet-meta {
+    font-family: 'DM Mono', monospace;
+    font-size: 0.65rem;
+    color: var(--text-muted);
+    letter-spacing: 0.05em;
+    text-transform: uppercase;
+    margin-bottom: 6px;
+  }
+
+  .sheet-category {
+    font-family: 'Instrument Serif', serif;
+    font-size: 1.1rem;
+    font-style: italic;
+    line-height: 1.3;
+    margin-bottom: 12px;
+    color: var(--text);
+  }
+
+  .sheet-divider {
+    height: 1px;
+    background: var(--border);
+    margin-bottom: 14px;
+  }
+
+  .sheet-rec-label {
+    font-size: 0.68rem;
+    font-weight: 600;
+    text-transform: uppercase;
+    letter-spacing: 0.06em;
+    color: var(--text-muted);
+    margin-bottom: 7px;
+    font-family: 'DM Mono', monospace;
+  }
+
+  .sheet-rec {
+    font-size: 0.9rem;
+    line-height: 1.6;
+    color: var(--text);
+  }
+
+  .sheet-status {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    margin-top: 16px;
+    padding: 5px 12px;
+    border-radius: 20px;
+    font-size: 0.72rem;
+    font-family: 'DM Mono', monospace;
+    font-weight: 500;
+  }
+  .status-dot { width: 7px; height: 7px; border-radius: 50%; }
+
+  .sheet-status.aligned     { background: var(--green); color: var(--green-dark); }
+  .sheet-status.inconsistent{ background: var(--yellow); color: var(--yellow-dark); }
+  .sheet-status.missing     { background: var(--pink); color: var(--pink-dark); }
+
+  .sheet-status.aligned .status-dot     { background: var(--green-dark); }
+  .sheet-status.inconsistent .status-dot{ background: var(--yellow-dark); }
+  .sheet-status.missing .status-dot     { background: var(--pink-dark); }
+
+  /* X-axis ticks */
+  .tick-row {
+    display: grid;
+    grid-template-columns: repeat(96, 1fr);
+    gap: 1.5px;
+    padding: 0 10px 2px;
+  }
+  .tick {
+    font-family: 'DM Mono', monospace;
+    font-size: 0.45rem;
+    color: var(--text-muted);
+    text-align: center;
+    height: 10px;
+    line-height: 10px;
+  }
+</style>
+</head>
+<body>
+
+<div class="app">
+  <!-- Header -->
+  <div class="header">
+    <h1>Alignment of Local Protocols With ASRA Recommendations</h1>
+    <div class="sub">n=96 recommendations · 5 institutions · tap any cell to view guideline</div>
+  </div>
+
+  <!-- Legend -->
+  <div class="legend-bar">
+    <div class="legend-item"><div class="legend-swatch" style="background:var(--green)"></div><span><strong>Aligned</strong> 40.2% (193)</span></div>
+    <div class="legend-item"><div class="legend-swatch" style="background:var(--yellow)"></div><span><strong>Inconsistent</strong> 22.5% (108)</span></div>
+    <div class="legend-item"><div class="legend-swatch" style="background:var(--pink)"></div><span><strong>Missing</strong> 37.3% (179)</span></div>
+  </div>
+
+  <!-- Scrollable content -->
+  <div class="main" id="main"></div>
+</div>
+
+<!-- Bottom Sheet -->
+<div class="sheet-overlay" id="overlay"></div>
+<div class="bottom-sheet" id="sheet">
+  <div class="sheet-handle"></div>
+  <div class="sheet-inner">
+    <div class="sheet-meta" id="sh-meta"></div>
+    <div class="sheet-category" id="sh-cat"></div>
+    <div class="sheet-divider"></div>
+    <div class="sheet-rec-label">Recommendation</div>
+    <div class="sheet-rec" id="sh-rec"></div>
+    <span class="sheet-status" id="sh-status">
+      <span class="status-dot"></span>
+      <span id="sh-status-text"></span>
+    </span>
+  </div>
+</div>
+
+<script>
+const ASRA = [
+  { cat: "High Dose Apixaban", rec: "Discontinue at least 72 hours prior to neuraxial/deep plexus block. Consider checking apixaban or aXa plasma level if <72 hours. (grade IIC)" },
+  { cat: "High Dose Apixaban", rec: "Residual apixaban plasma level <30 ng/mL or aXa activity ≤0.1 IU/mL is acceptable prior to neuraxial/deep plexus block. (grade IIC)" },
+  { cat: "High Dose Apixaban", rec: "Needle placement/catheter removal occurs at least 24 hours prior to the first postoperative dose. (grade IIC)" },
+  { cat: "High Dose Apixaban", rec: "With unanticipated administration with neuraxial catheter in situ, withhold apixaban ≥72 hours, or until plasma level <30 ng/mL or aXa ≤0.1 IU/mL before catheter removal. (grade IIC)" },
+  { cat: "Low Dose Apixaban", rec: "Discontinue for at least 36 hours prior to neuraxial/deep plexus block. Consider checking apixaban or aXa plasma level if <36 hours. (grade IIC)" },
+  { cat: "Low Dose Apixaban", rec: "Residual apixaban plasma level <30 ng/mL or aXa activity ≤0.1 IU/mL is acceptable prior to block. (grade IIC)" },
+  { cat: "Low Dose Apixaban", rec: "Needle placement/catheter removal occurs at least 6 hours prior to the first postoperative dose. (grade IIC)" },
+  { cat: "Low Dose Apixaban", rec: "With unanticipated administration with catheter in situ, withhold apixaban ≥36 hours, or until plasma level <30 ng/mL or aXa ≤0.1 IU/mL before catheter removal. (grade IIC)" },
+  { cat: "High Dose Edoxaban", rec: "Discontinue for at least 72 hours prior to neuraxial/deep plexus block. Consider checking edoxaban or aXa plasma level if <72 hours. (grade IIC)" },
+  { cat: "High Dose Edoxaban", rec: "Residual edoxaban plasma level <30 ng/mL or aXa activity ≤0.1 IU/mL is acceptable prior to block. (grade IIC)" },
+  { cat: "High Dose Edoxaban", rec: "Needle placement/catheter removal occurs at least 24 hours prior to the first postoperative dose. (grade IIC)" },
+  { cat: "High Dose Edoxaban", rec: "With unanticipated administration with catheter in situ, withhold edoxaban ≥72 hours, or until plasma level <30 ng/mL or aXa ≤0.1 IU/mL before removal. (grade IIC)" },
+  { cat: "High Dose Rivaroxaban", rec: "Discontinue for at least 72 hours prior to neuraxial/deep plexus block. Consider checking rivaroxaban or aXa plasma level if <72 hours. (grade IIC)" },
+  { cat: "High Dose Rivaroxaban", rec: "Residual rivaroxaban plasma level <30 ng/mL or aXa activity ≤0.1 IU/mL is acceptable prior to block. (grade IIC)" },
+  { cat: "High Dose Rivaroxaban", rec: "Needle placement/catheter removal occurs at least 24 hours prior to the first postoperative dose. (grade IIC)" },
+  { cat: "High Dose Rivaroxaban", rec: "With unanticipated administration with catheter in situ, withhold rivaroxaban ≥72 hours, or until plasma level <30 ng/mL or aXa ≤0.1 IU/mL before removal. (grade IIC)" },
+  { cat: "Low Dose Rivaroxaban", rec: "Discontinue for at least 24 hours (30 hours if CrCl <30 mL/min) prior to block. Consider checking rivaroxaban or aXa plasma level if <24 hours. (grade IIC)" },
+  { cat: "Low Dose Rivaroxaban", rec: "Residual rivaroxaban plasma level <30 ng/mL or aXa activity ≤0.1 IU/mL is acceptable prior to block. (grade IIC)" },
+  { cat: "Low Dose Rivaroxaban", rec: "Needle placement/catheter removal occurs at least 6 hours prior to the first postoperative dose. (grade IIC)" },
+  { cat: "Low Dose Rivaroxaban", rec: "With unanticipated administration with catheter in situ, withhold rivaroxaban ≥24 hours (30 hours if CrCl <30 mL/min), or until levels acceptable before catheter removal. (grade IIC)" },
+  { cat: "High Dose Dabigatran", rec: "Discontinue for at least 72 hours in patients with CrCl ≥50 mL/min prior to block. Consider checking dabigatran plasma level if <72 hours. (grade IIC)" },
+  { cat: "High Dose Dabigatran", rec: "Discontinue for 120 hours in patients with CrCl 30–49 mL/min prior to block. Consider checking dabigatran plasma level if <120 hours. (grade IIC)" },
+  { cat: "High Dose Dabigatran", rec: "Do not perform neuraxial/deep plexus blocks in patients with CrCl <30 mL/min unless dabigatran plasma level is obtained and <30 ng/mL. (grade IIC)" },
+  { cat: "High Dose Dabigatran", rec: "Residual dabigatran plasma level <30 ng/mL is acceptable prior to neuraxial/deep plexus block. (grade IIC)" },
+  { cat: "High Dose Dabigatran", rec: "Needle placement/catheter removal occurs at least 24 hours prior to the first postoperative dose. (grade IIC)" },
+  { cat: "High Dose Dabigatran", rec: "With unanticipated administration with catheter in situ, withhold dabigatran ≥72 hours (120 hours if CrCl 30–49 mL/min) or until plasma level <30 ng/mL before catheter removal. (grade IIC)" },
+  { cat: "Low Dose Dabigatran", rec: "Discontinue for at least 48 hours prior to neuraxial/deep plexus block. Consider checking dabigatran plasma level if <48 hours. (grade IIC)" },
+  { cat: "Low Dose Dabigatran", rec: "Residual dabigatran plasma level <30 ng/mL is acceptable prior to block. (grade IIC)" },
+  { cat: "Low Dose Dabigatran", rec: "Do not perform neuraxial/deep plexus blocks in patients with CrCl <30 mL/min unless dabigatran plasma level is obtained and <30 ng/mL. (grade IIC)" },
+  { cat: "Low Dose Dabigatran", rec: "Needle placement/catheter removal occurs at least 6 hours prior to the first postoperative dose. (grade IIC)" },
+  { cat: "Low Dose Dabigatran", rec: "With unanticipated administration with catheter in situ, withhold dabigatran ≥48 hours, or until plasma level <30 ng/mL before catheter removal. (grade IIC)" },
+  { cat: "DOAC Antidotes", rec: "Available data suggest against the use of idarucizumab, andexanet alfa, PCC, or aPCC to reverse DOAC anticoagulant activity to enable safe performance of neuraxial intervention in routine patients. (grade IIC)" },
+  { cat: "Unfractionated Heparin — General", rec: "Daily review of patient's medical record to determine concurrent use of medications affecting other pathways of hemostasis (antiplatelet medications, LMWH, oral anticoagulants). (grade IB)" },
+  { cat: "Unfractionated Heparin — General", rec: "Patients receiving IV or SC UFH for >4 days should have a platelet count assessed due to risk of heparin-induced thrombocytopenia. (grade IC)" },
+  { cat: "Intravenous Heparin", rec: "Discontinue heparin infusion for a minimum of 4–6 hours and confirm normal coagulation status prior to neuraxial block or deep plexus/peripheral block. (grade IA)" },
+  { cat: "Intravenous Heparin", rec: "Delay intravenous heparin administration for a minimum of 1 hour after needle placement. (grade IA)" },
+  { cat: "Intravenous Heparin", rec: "Do not maintain neuraxial or deep plexus catheters with continuous IV heparin. If unanticipated heparinization occurs, monitor neurologically and use minimal local anesthetic concentrations. (grade IA)" },
+  { cat: "Intravenous Heparin", rec: "A bloody or difficult neuraxial needle placement may increase hematoma risk, but no data support mandatory case cancellation. Direct surgical communication and risk-benefit decision is recommended. (grade IA)" },
+  { cat: "Intravenous Heparin", rec: "Do not maintain neuraxial/deep plexus catheters during full anticoagulation for cardiac surgery. Monitor neurological status and use minimal local anesthetic concentrations. (grade IIC)" },
+  { cat: "SC Heparin — Preoperative Low-Dose", rec: "Preoperative low-dose UFH (5000 U BID or TID): needle placement should occur a minimum of 4–6 hours after heparin administration or coagulation status be assessed and normal. (grade IIC)" },
+  { cat: "SC Heparin — Preoperative High-Dose", rec: "7500–10000 U BID or daily dose ≤20000 U: neuraxial block should occur a minimum of 12 hours after SC heparin administration and confirmation of normal coagulation. (grade IIC)" },
+  { cat: "SC Heparin — Preoperative High-Dose", rec: ">10000 U SC per dose, or >20000 U total daily dose: neuraxial block should occur a minimum of 24 hours after SC heparin and confirmation of normal coagulation. (grade IIC)" },
+  { cat: "SC Heparin — Postoperative", rec: "Postoperative low-dose UFH: no contraindication to neuraxial catheters. Catheter removal should occur a minimum of 4–6 hours after heparin. Subsequent heparin may occur immediately after removal. (grade IIC)" },
+  { cat: "SC Heparin — Postoperative", rec: "Postoperative high-dose UFH (>5000 U per dose or >15000 U daily): safety of indwelling neuraxial catheters not established. Assess risks/benefits individually; use enhanced neurological monitoring. (grade IIC)" },
+  { cat: "LMWH — General", rec: "aXa level is not predictive of bleeding risk. Routine use of aXa level monitoring is not recommended." },
+  { cat: "LMWH — General", rec: "Patients receiving LMWH for >4 days should have platelet count assessed prior to needle placement due to risk of heparin-induced thrombocytopenia. (grade IC)" },
+  { cat: "LMWH — General", rec: "Presence of blood during needle/catheter placement does not necessitate postponement of surgery. Initiation of LMWH should be delayed 24 hours postoperatively; discuss with surgeon. (grade IIC)" },
+  { cat: "Preoperative LMWH", rec: "Needle placement should occur at least 12 hours after low-dose LMWH. (grade IC)" },
+  { cat: "Preoperative LMWH", rec: "Consider checking aXa activity level if <12 hours (grade 2C). Acceptable residual aXa activity is undetermined; suggested aXa value ≤0.1 IU/mL. (grade IIC)" },
+  { cat: "Preoperative LMWH", rec: "In patients receiving high (therapeutic) doses of LMWH, delay needle/catheter placement by at least 24 hours. (grade IC)" },
+  { cat: "Preoperative LMWH", rec: "Consider checking aXa activity level if <24 hours, particularly in elderly (>75 years) and patients with renal insufficiency (CrCl ≤30 mL/min). Suggested aXa ≤0.1 IU/mL. (grade IIC)" },
+  { cat: "Postoperative LMWH", rec: "Do not concomitantly administer medications affecting hemostasis with LMWH when there is an indwelling neuraxial catheter, regardless of dosing regimen. (grade IA)" },
+  { cat: "Postoperative LMWH", rec: "Twice-daily low dose: first LMWH dose administered next day and ≥12 hours after needle/catheter placement. Remove indwelling catheters before LMWH. Delay LMWH 4 hours after catheter removal. (grade IC)" },
+  { cat: "Postoperative LMWH", rec: "Single daily low dose: first dose ≥12 hours after needle/catheter placement; second dose ≥24 hours after first. Catheter may be maintained; remove 12 hours after last LMWH dose; next dose ≥4 hours after removal. (grade IC)" },
+  { cat: "Postoperative LMWH", rec: "Single or twice-daily high (therapeutic) dosing: resume 24 hours after non-high-bleeding-risk surgery, 48–72 hours after high-risk surgery. Remove neuraxial catheters 4 hours before first postoperative dose. (grade IC)" },
+  { cat: "NSAIDs", rec: "NSAIDs (including aspirin) do not create a level of risk that will interfere with neuraxial or deep plexus/peripheral blocks. No specific concerns regarding timing, postoperative monitoring, or catheter removal. (grade IC)" },
+  { cat: "Thienopyridines (Clopidogrel, Prasugrel)", rec: "Suggested discontinuation interval before needle placement: 5–7 days for clopidogrel, 7–10 days for prasugrel. (grade IIC)" },
+  { cat: "Thienopyridines (Clopidogrel, Prasugrel)", rec: "Do not maintain neuraxial/deep plexus catheters with prasugrel. Clopidogrel catheters may be maintained for 1–2 days, provided no loading dose is administered. (grade IIC)" },
+  { cat: "Thienopyridines (Clopidogrel, Prasugrel)", rec: "Thienopyridine therapy may resume immediately after needle placement/catheter removal if no loading dose. If loading dose given, suggest 6-hour interval between catheter removal and administration. (grade IIC)" },
+  { cat: "Ticagrelor", rec: "Recommended discontinuation interval before needle placement: 5 days. (grade 2C)" },
+  { cat: "Ticagrelor", rec: "Do not maintain neuraxial catheters with ticagrelor due to rapid onset. (grade IIC)" },
+  { cat: "Ticagrelor", rec: "Ticagrelor may resume immediately after needle placement/catheter removal if no loading dose. If loading dose given, suggest 6-hour interval between catheter removal and administration. (grade IIC)" },
+  { cat: "Platelet GP IIb/IIIa Inhibitors", rec: "Avoid needle placement until platelet function has recovered: 24–48 hours for abciximab, 4–8 hours for eptifibatide and tirofiban. Caution with dual therapy. (grade IC)" },
+  { cat: "Platelet GP IIb/IIIa Inhibitors", rec: "Postoperative: if GP IIb/IIIa antagonist emergently administered after neuraxial technique, limit neuraxial infusion to drugs minimizing sensory/motor block; monitor neurologically. (grade IC)" },
+  { cat: "Platelet GP IIb/IIIa Inhibitors", rec: "Timing of catheter removal based on ongoing thromboembolism risk, need for continued antithrombotic therapy, and potential for spinal bleeding during catheter maintenance/removal. (grade IIC)" },
+  { cat: "Cilostazol", rec: "Risk of serious bleeding with residual cilostazol is unknown. Based on elimination half-life, avoid needle placement for 2 days after discontinuation. (grade IIC)" },
+  { cat: "Cilostazol", rec: "Remove neuraxial and deep plexus/peripheral catheters prior to reinstitution of cilostazol therapy postoperatively. (grade IIC)" },
+  { cat: "Cilostazol", rec: "First postoperative dose of cilostazol: administer 6 hours after neuraxial or deep plexus/peripheral catheter removal. (grade IIC)" },
+  { cat: "Cangrelor", rec: "Risk of serious bleeding with residual cangrelor is unknown. Based on elimination half-life, avoid needle placement for 3 hours after discontinuation. (grade IIC)" },
+  { cat: "Cangrelor", rec: "Remove neuraxial and deep plexus/peripheral catheters prior to reinstitution of cangrelor therapy postoperatively. (grade IIC)" },
+  { cat: "Cangrelor", rec: "First postoperative dose of cangrelor: administer 8 hours after neuraxial or deep plexus/peripheral catheter removal. (grade IIC)" },
+  { cat: "Parenteral Thrombin Inhibitors (Argatroban, Bivalirudin, Desirudin)", rec: "In patients receiving parenteral thrombin inhibitors, suggest against the performance of neuraxial techniques. (grade IIC)" },
+  { cat: "Fondaparinux — Low Dose (2.5 mg/day)", rec: "Hold for 36 hours (young patients) to 42 hours (elderly patients) in healthy patients with normal renal function prior to block. (grade IIC)" },
+  { cat: "Fondaparinux — Low Dose (2.5 mg/day)", rec: "Hold for a minimum of 58 hours in patients with moderate renal insufficiency (CrCl 30–50 mL/min). (grade IIC)" },
+  { cat: "Fondaparinux — Low Dose (2.5 mg/day)", rec: "Do not perform neuraxial/deep plexus blocks in patients with severe renal impairment (CrCl <30 mL/min) due to 72-hour half-life. (grade IIC)" },
+  { cat: "Fondaparinux — Low Dose (2.5 mg/day)", rec: "Test aXa activity calibrated to fondaparinux if placing needle before recommended times (aXa ≤0.1 IU/mL). (grade IIC)" },
+  { cat: "Fondaparinux — High Dose (5–10 mg/day)", rec: "Hold for a minimum of 70 hours in young patients with normal renal function. (grade IIC)" },
+  { cat: "Fondaparinux — High Dose (5–10 mg/day)", rec: "Hold for a minimum of 105 hours in elderly patients with normal renal function. (grade IIC)" },
+  { cat: "Fondaparinux — High Dose (5–10 mg/day)", rec: "Test aXa activity calibrated to fondaparinux if placing needle before recommended times (aXa ≤0.1 IU/mL). (grade IIC)" },
+  { cat: "Fondaparinux — High Dose (5–10 mg/day)", rec: "Neuraxial catheters should be removed at least 6 hours prior to the first postoperative dose. (grade IIC)" },
+  { cat: "Thrombolytic Therapy", rec: "Query patient and review medical record for recent lumbar puncture, spinal/epidural anesthesia, or epidural steroid injection before thrombolytic therapy. Guidelines suggest avoiding these drugs for 10 days following puncture of non-compressible vessels. (grade IA)" },
+  { cat: "Thrombolytic Therapy", rec: "After fibrinolytic/thrombolytic drugs, do not place needles for at least 48 hours. Document normalization of clotting studies including fibrinogen. (grade IA)" },
+  { cat: "Thrombolytic Therapy", rec: "When neuraxial blocks combined with fibrinolytic/thrombolytic therapy, maintain frequent neurological monitoring (every 2 hours) for ≥48 hours after last dose. Limit infusion drugs to minimize sensory/motor block. (grade IC)" },
+  { cat: "Thrombolytic Therapy", rec: "No definitive recommendation for catheter removal with unanticipated fibrinolytic/thrombolytic therapy. Suggest measuring fibrinogen level to evaluate residual thrombolytic effect. Monitor neurologically ≥48 hours after removal. (grade IIC)" },
+  { cat: "Warfarin", rec: "Stop anticoagulant therapy 5 days prior to the planned procedure; measure and normalize INR (per local laboratory range) prior to needle placement. (grade IB)" },
+  { cat: "Warfarin", rec: "In patients receiving initial warfarin dose prior to surgery, check INR before needle placement if first dose was given >24 hours earlier, or if a second dose has been administered. (grade IIC)" },
+  { cat: "Warfarin", rec: "In patients receiving low-dose warfarin during epidural analgesia, monitor INR daily. (grade IIC)" },
+  { cat: "Warfarin", rec: "Remove neuraxial catheters when INR is <1.5. (grade IIC)" },
+  { cat: "Warfarin", rec: "With INR >1.5 but <3, increased risk of maintaining neuraxial catheter is unknown. Catheters may be maintained or removed with caution; closely follow INR and duration of warfarin therapy. (grade IIC)" },
+  { cat: "Warfarin", rec: "With INR >3, hold or reduce warfarin dose in patients with indwelling neuraxial catheters. (grade IA)" },
+  { cat: "Warfarin", rec: "No definitive recommendation for managing neuraxial catheter removal in patients with therapeutic anticoagulation during neuraxial catheter infusion. (grade IIC)" },
+  { cat: "Warfarin", rec: "Continue neurological assessment for at least 48 hours following catheter removal. (grade IIC)" },
+  { cat: "Warfarin", rec: "Perform routine neurological testing of sensory and motor function during epidural analgesia. Tailor analgesic solution to minimize sensory/motor blockade to facilitate neurological evaluation. (grade IC)" },
+  { cat: "Herbal Therapy", rec: "Herbal medications do not create a level of risk that will interfere with neuraxial blocks. Mandatory discontinuation of these medications or avoidance of regional anesthetic techniques is not recommended. (grade IC)" },
+  { cat: "Neuraxial Block in the Anticoagulated Parturient", rec: "Given limited pharmacological data in pregnancy, suggest that the recommendations in this document be applied to parturients. (grade IIC)" },
+  { cat: "Neuraxial Block in the Anticoagulated Parturient", rec: "In select high-risk parturients receiving VTE prophylaxis requiring urgent interventions for maternal/fetal indications, the risk of general anesthesia may exceed neuraxial anesthesia; exceptions/modifications may be appropriate. (grade IIC)" },
+];
+
+const hospitals = [
+  { name: "Hospital 1", aligned: 70, inconsistent: 14, missing: 12, pct: "72.9%" },
+  { name: "Hospital 2", aligned: 43, inconsistent: 21, missing: 31, pct: "44.8%" },
+  { name: "Hospital 3", aligned: 38, inconsistent: 22, missing: 36, pct: "39.6%" },
+  { name: "Hospital 4", aligned: 28, inconsistent: 31, missing: 37, pct: "29.2%" },
+  { name: "Hospital 5", aligned: 13, inconsistent: 20, missing: 63, pct: "13.5%" },
+];
+
+const STATUS = ["aligned", "inconsistent", "missing"];
+const N = 96;
+
+function seededRandom(seed) {
+  let s = seed;
+  return () => { s = (s * 1664525 + 1013904223) & 0xffffffff; return (s >>> 0) / 0xffffffff; };
+}
+
+function buildRow(h, seed) {
+  const rand = seededRandom(seed);
+  const row = [...Array(h.aligned).fill(0), ...Array(h.inconsistent).fill(1), ...Array(h.missing).fill(2)];
+  while (row.length < N) row.push(0);
+  for (let i = row.length - 1; i > 0; i--) {
+    const j = Math.floor(rand() * (i + 1));
+    [row[i], row[j]] = [row[j], row[i]];
+  }
+  return row.slice(0, N);
+}
+
+// ── Build UI ──────────────────────────────────────────────────────────────────
+const main = document.getElementById("main");
+
+hospitals.forEach((h, hi) => {
+  const row = buildRow(h, hi * 777 + 42);
+
+  const card = document.createElement("div");
+  card.className = "hospital-card";
+
+  // Header
+  card.innerHTML = `
+    <div class="hospital-header">
+      <div class="hospital-name">${h.name}</div>
+      <div class="hospital-stats">
+        <span class="hstat a">${h.aligned} aligned</span>
+        <span class="hstat i">${h.inconsistent} incons.</span>
+        <span class="hstat m">${h.missing} missing</span>
+        <span class="hstat p">${h.pct}</span>
+      </div>
+    </div>
+  `;
+
+  // Tick row
+  const tickRow = document.createElement("div");
+  tickRow.className = "tick-row";
+  for (let i = 0; i < N; i++) {
+    const t = document.createElement("div");
+    t.className = "tick";
+    if (i === 0 || (i + 1) % 10 === 0) t.textContent = i + 1;
+    tickRow.appendChild(t);
+  }
+  card.appendChild(tickRow);
+
+  // Cell grid
+  const grid = document.createElement("div");
+  grid.className = "cell-grid";
+
+  row.forEach((status, ci) => {
+    const cell = document.createElement("div");
+    cell.className = `cell ${STATUS[status]}`;
+
+    // Touch: tap to open sheet
+    cell.addEventListener("click", (e) => {
+      e.stopPropagation();
+      openSheet(ci, STATUS[status], h.name);
+    });
+
+    grid.appendChild(cell);
+  });
+
+  card.appendChild(grid);
+  main.appendChild(card);
+});
+
+// ── Bottom sheet ──────────────────────────────────────────────────────────────
+const overlay = document.getElementById("overlay");
+const sheet   = document.getElementById("sheet");
+
+function openSheet(recIdx, status, hospital) {
+  const rec = ASRA[recIdx];
+  document.getElementById("sh-meta").textContent = `Recommendation #${recIdx + 1}  ·  ${hospital}`;
+  document.getElementById("sh-cat").textContent  = rec.cat;
+  document.getElementById("sh-rec").textContent  = rec.rec;
+
+  const statusEl   = document.getElementById("sh-status");
+  const statusText = document.getElementById("sh-status-text");
+  statusEl.className = `sheet-status ${status}`;
+  statusText.textContent = status.charAt(0).toUpperCase() + status.slice(1);
+
+  overlay.classList.add("open");
+  sheet.classList.add("open");
+
+  // Scroll sheet inner to top
+  sheet.querySelector(".sheet-inner").scrollTop = 0;
+}
+
+function closeSheet() {
+  overlay.classList.remove("open");
+  sheet.classList.remove("open");
+}
+
+overlay.addEventListener("click", closeSheet);
+
+// Swipe down to close
+let startY = 0;
+sheet.addEventListener("touchstart", e => { startY = e.touches[0].clientY; }, { passive: true });
+sheet.addEventListener("touchend", e => {
+  const dy = e.changedTouches[0].clientY - startY;
+  if (dy > 60) closeSheet();
+}, { passive: true });
+</script>
+</body>
+</html>
